@@ -1,0 +1,232 @@
+{
+  "data": [
+    {
+      "id": "wf-hs-create-contact-057c9f994c82",
+      "tenant_id": "53362747-42e7-4ede-be7b-652e61e1a57e",
+      "name": "HubSpot - Create Contact",
+      "description": "Create a new contact in HubSpot CRM via webhook",
+      "trigger": {
+        "type": "WEBHOOK",
+        "config": {
+          "api_key": "wh_7a21ff742d960807accae3084bfeeeb023f3090a77639cee",
+          "auth_type": "api_key",
+          "method": "POST",
+          "response_mode": "sync",
+          "timeout_seconds": 30
+        }
+      },
+      "nodes": [
+        {
+          "id": "create_contact",
+          "name": "Create HubSpot Contact",
+          "alias": "hubspot_contact",
+          "type": "HUBSPOT",
+          "config": {
+            "credential_id": "cred-hubspot-f5cb5b3a5305050e",
+            "operation": "create_contact",
+            "properties": {
+              "company": "{{trigger.body.company}}",
+              "email": "{{trigger.body.email}}",
+              "firstname": "{{trigger.body.firstname}}",
+              "hs_lead_status": "{{trigger.body.lead_status}}",
+              "jobtitle": "{{trigger.body.jobtitle}}",
+              "lastname": "{{trigger.body.lastname}}",
+              "lifecyclestage": "{{trigger.body.lifecyclestage}}",
+              "phone": "{{trigger.body.phone}}",
+              "website": "{{trigger.body.website}}"
+            },
+            "timeout": 30
+          },
+          "on_success": ["send_response"],
+          "on_failure": ["send_error"]
+        },
+        {
+          "id": "send_response",
+          "name": "Send Success Response",
+          "alias": "success_response",
+          "type": "HTTP_RESPONSE",
+          "config": {
+            "body": {
+              "contact_email": "{{nodes.hubspot_contact.properties.email}}",
+              "contact_id": "{{nodes.hubspot_contact.id}}",
+              "hubspot_url": "https://app.hubspot.com/contacts/832105325979615/contact/{{nodes.hubspot_contact.id}}",
+              "message": "Contact created successfully",
+              "success": true
+            },
+            "headers": { "Content-Type": "application/json" },
+            "status_code": 200
+          }
+        },
+        {
+          "id": "send_error",
+          "name": "Send Error Response",
+          "alias": "error_response",
+          "type": "HTTP_RESPONSE",
+          "config": {
+            "body": {
+              "details": "{{default(error.message, \"Unknown error occurred\")}}",
+              "error": "Failed to create contact",
+              "success": false
+            },
+            "headers": { "Content-Type": "application/json" },
+            "status_code": 500
+          }
+        }
+      ],
+      "is_active": true,
+      "created_at": "0001-01-01T00:00:00Z",
+      "updated_at": "0001-01-01T00:00:00Z"
+    },
+    {
+      "id": "wf-wa-inbound-conversia-001",
+      "tenant_id": "53362747-42e7-4ede-be7b-652e61e1a57e",
+      "name": "WhatsApp AI Agent - Conversia",
+      "description": "AI agent for handling WhatsApp conversations on Conversia channel with voice message support",
+      "trigger": {
+        "type": "CHANNEL_WEBHOOK",
+        "filters": { "channel_ids": ["channel-wa-conversia-001"] }
+      },
+      "nodes": [
+        {
+          "id": "check_message_type",
+          "name": "Check Message Type",
+          "alias": "message_type_switch",
+          "type": "SWITCH",
+          "config": {
+            "cases": {
+              "audio": "transcribe_audio",
+              "default": "buffer_messages",
+              "ptt": "transcribe_audio",
+              "voice": "transcribe_audio"
+            },
+            "field": "trigger.body.message_type"
+          }
+        },
+        {
+          "id": "transcribe_audio",
+          "name": "Transcribe Voice Message",
+          "alias": "transcriber",
+          "type": "SPEECH_TO_TEXT",
+          "config": {
+            "audio_base64": "{{trigger.body.attachments[0].data_base64}}",
+            "credential_id": "cred-openai-conversia-001",
+            "language": "es",
+            "model": "whisper-1",
+            "provider": "openai"
+          },
+          "on_success": ["buffer_messages"],
+          "on_failure": ["send_error_message"]
+        },
+        {
+          "id": "buffer_messages",
+          "name": "Buffer WhatsApp Messages",
+          "alias": "message_buffer",
+          "type": "BUFFER",
+          "config": {
+            "action": "add",
+            "buffer_key": "wa_{{trigger.body.sender_id}}",
+            "buffer_strategy": "time",
+            "clear_after_flush": true,
+            "message_path": "{{has(nodes.transcriber) \u0026\u0026 has(nodes.transcriber.text) ? nodes.transcriber.text : trigger.body.text}}",
+            "output_format": "concatenated",
+            "separator": "\n",
+            "time_window_seconds": 5
+          },
+          "on_success": ["ai_agent"]
+        },
+        {
+          "id": "ai_agent",
+          "name": "AI Assistant",
+          "alias": "ai_assistant",
+          "type": "AI_AGENT",
+          "config": {
+            "conversation_id": "whatsapp_{{trigger.body.sender_id}}",
+            "credential_id": "cred-openai-conversia-001",
+            "metadata": {
+              "channel": "whatsapp",
+              "channel_id": "channel-wa-conversia-001",
+              "sender": "{{trigger.body.sender_id}}"
+            },
+            "model": "gpt-5-mini-2025-08-07",
+            "prompt": "{{nodes.message_buffer.text}}",
+            "provider": "openai",
+            "reasoning_effort": "low",
+            "system_prompt": "Eres un asistente virtual profesional de Conversia.\n\nTu objetivo es ayudar a los clientes de manera amable, eficiente y profesional.\n\nIMPORTANTE:\n- Responde en español neutro\n- Sé breve y directo\n- Un mensaje a la vez\n- Si no sabes algo, ofrece conectarlos con soporte humano\n- Mantén un tono cordial pero profesional",
+            "temperature": 1,
+            "use_memory": true
+          },
+          "on_success": ["split_response"]
+        },
+        {
+          "id": "split_response",
+          "name": "Split Response into Paragraphs",
+          "alias": "response_splitter",
+          "type": "TRANSFORM",
+          "config": {
+            "mappings": {
+              "paragraphs": "{{ nodes.ai_assistant.response.split('\\n') }}",
+              "raw_response": "{{ nodes.ai_assistant.response }}"
+            }
+          },
+          "on_success": ["filter_empty"]
+        },
+        {
+          "id": "filter_empty",
+          "name": "Remove Empty Lines",
+          "alias": "clean_paragraphs",
+          "type": "FILTER",
+          "config": {
+            "condition": "paragraph.trim() != ''",
+            "fail_on_error": false,
+            "item_var": "paragraph",
+            "items": "nodes.response_splitter.paragraphs",
+            "output_mode": "matching"
+          },
+          "on_success": ["send_paragraphs"]
+        },
+        {
+          "id": "send_paragraphs",
+          "name": "Send Each Paragraph",
+          "alias": "message_sender",
+          "type": "LOOP",
+          "config": {
+            "body_node": "send_message",
+            "index_var": "idx",
+            "item_var": "paragraph",
+            "iterate_over": "nodes.clean_paragraphs.items",
+            "max_iterations": 50
+          }
+        },
+        {
+          "id": "send_message",
+          "name": "Send WhatsApp Message",
+          "alias": "whatsapp_sender",
+          "type": "SEND_MESSAGE",
+          "config": {
+            "channel_id": "channel-wa-conversia-001",
+            "message_type": "text",
+            "recipient_id": "{{trigger.body.sender_id}}",
+            "text": "{{paragraph}}"
+          }
+        },
+        {
+          "id": "send_error_message",
+          "name": "Send Transcription Error",
+          "alias": "error_sender",
+          "type": "SEND_MESSAGE",
+          "config": {
+            "channel_id": "channel-wa-conversia-001",
+            "message_type": "text",
+            "recipient_id": "{{trigger.body.sender_id}}",
+            "text": "Disculpa, no pude procesar tu mensaje de voz. ¿Podrías escribirlo o intentar de nuevo? 🎤"
+          }
+        }
+      ],
+      "is_active": true,
+      "created_at": "0001-01-01T00:00:00Z",
+      "updated_at": "0001-01-01T00:00:00Z"
+    }
+  ],
+  "pagination": { "page": 2, "page_size": 1, "total": 20, "pages": 20 },
+  "empty": false
+}
