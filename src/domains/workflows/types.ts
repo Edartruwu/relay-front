@@ -3,7 +3,7 @@
  * UPDATED: Aligned with backend engine.go and dto.go structures
  */
 
-import type { PaginationParams, PaginatedResponse } from "@/lib/api/types";
+import type { PaginatedResponse, PaginationParams } from "@/lib/api/types";
 
 // ============================================================================
 // Enums & Constants (UPDATED to match backend uppercase values)
@@ -64,11 +64,135 @@ export enum NodeType {
 }
 
 // ============================================================================
-// Workflow Trigger (matches engine.WorkflowTrigger)
+// Schedule Types (matches engine.WorkflowSchedule)
 // ============================================================================
 
 /**
- * Matches engine.WorkflowTrigger from backend:
+ * Schedule type for SCHEDULE triggers
+ * Matches engine.ScheduleType
+ */
+export type ScheduleType = "cron" | "interval" | "once";
+
+// ============================================================================
+// Trigger Configuration Types (for UI forms)
+// ============================================================================
+
+/**
+ * MANUAL trigger - no additional configuration needed
+ */
+export interface ManualTriggerConfig {
+  // No config needed for manual triggers
+}
+
+/**
+ * WEBHOOK trigger configuration
+ * Webhooks are triggered by external HTTP requests
+ */
+export interface WebhookTriggerConfig {
+  /** Optional secret for HMAC signature verification */
+  secret?: string;
+  /** Allowed HTTP methods (defaults to POST) */
+  allowed_methods?: ("GET" | "POST" | "PUT" | "PATCH" | "DELETE")[];
+}
+
+/**
+ * SCHEDULE trigger configuration
+ * Matches fields from engine.WorkflowSchedule
+ */
+export interface ScheduleTriggerConfig {
+  /** Type of schedule: cron, interval, or once */
+  schedule_type: ScheduleType;
+  /** Cron expression (required when schedule_type is "cron") */
+  cron_expression?: string;
+  /** Interval in seconds (required when schedule_type is "interval") */
+  interval_seconds?: number;
+  /** One-time execution timestamp ISO string (required when schedule_type is "once") */
+  scheduled_at?: string;
+  /** Timezone for the schedule (e.g., "America/New_York", "UTC") */
+  timezone?: string;
+}
+
+/**
+ * CHANNEL_WEBHOOK trigger configuration
+ * Triggered when messages arrive on specific channels
+ */
+export interface ChannelWebhookTriggerConfig {
+  // Config is usually empty, channel_ids go in filters
+}
+
+/**
+ * CHANNEL_WEBHOOK trigger filters
+ */
+export interface ChannelWebhookTriggerFilters {
+  /** Channel IDs that can trigger this workflow */
+  channel_ids: string[];
+}
+
+/**
+ * TOOL_CALL trigger configuration
+ * Triggered when a specific tool is invoked
+ */
+export interface ToolCallTriggerConfig {
+  /** Tool identifier */
+  tool_id?: string;
+  /** Tool name pattern to match */
+  tool_name?: string;
+}
+
+// ============================================================================
+// Typed Workflow Triggers (discriminated union for UI)
+// ============================================================================
+
+export interface ManualTrigger {
+  type: TriggerType.MANUAL;
+  config?: ManualTriggerConfig;
+  filters?: Record<string, unknown>;
+}
+
+export interface WebhookTrigger {
+  type: TriggerType.WEBHOOK;
+  config?: WebhookTriggerConfig;
+  filters?: Record<string, unknown>;
+}
+
+export interface ScheduleTrigger {
+  type: TriggerType.SCHEDULE;
+  config?: ScheduleTriggerConfig;
+  filters?: Record<string, unknown>;
+}
+
+export interface ChannelWebhookTrigger {
+  type: TriggerType.CHANNEL_WEBHOOK;
+  config?: ChannelWebhookTriggerConfig;
+  filters?: ChannelWebhookTriggerFilters;
+}
+
+export interface ToolCallTrigger {
+  type: TriggerType.TOOL_CALL;
+  config?: ToolCallTriggerConfig;
+  filters?: Record<string, unknown>;
+}
+
+/**
+ * Discriminated union of all trigger types
+ * Use this for type-safe trigger handling in forms
+ */
+export type TypedWorkflowTrigger =
+  | ManualTrigger
+  | WebhookTrigger
+  | ScheduleTrigger
+  | ChannelWebhookTrigger
+  | ToolCallTrigger;
+
+// ============================================================================
+// Workflow Trigger (generic backend type)
+// ============================================================================
+
+/**
+ * Generic WorkflowTrigger matching backend structure.
+ * For type-safe forms, use TypedWorkflowTrigger instead.
+ *
+ * Backend structure (engine.WorkflowTrigger):
  * type WorkflowTrigger struct {
  *   Type    TriggerType    `json:"type"`
  *   Config  map[string]any `json:"config,omitempty"`
@@ -79,6 +203,41 @@ export interface WorkflowTrigger {
   type: TriggerType;
   config?: Record<string, unknown>;
   filters?: Record<string, unknown>;
+}
+
+// ============================================================================
+// Helper Functions for Creating Triggers
+// ============================================================================
+
+export function createManualTrigger(): ManualTrigger {
+  return { type: TriggerType.MANUAL };
+}
+
+export function createWebhookTrigger(
+  config?: WebhookTriggerConfig,
+): WebhookTrigger {
+  return { type: TriggerType.WEBHOOK, config };
+}
+
+export function createScheduleTrigger(
+  config: ScheduleTriggerConfig,
+): ScheduleTrigger {
+  return { type: TriggerType.SCHEDULE, config };
+}
+
+export function createChannelWebhookTrigger(
+  channelIds: string[],
+): ChannelWebhookTrigger {
+  return {
+    type: TriggerType.CHANNEL_WEBHOOK,
+    filters: { channel_ids: channelIds },
+  };
+}
+
+export function createToolCallTrigger(
+  config?: ToolCallTriggerConfig,
+): ToolCallTrigger {
+  return { type: TriggerType.TOOL_CALL, config };
 }
 
 // ============================================================================

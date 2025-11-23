@@ -9,7 +9,7 @@ import type { Workflow } from "@/domains/workflows/types";
 import { useEffect, useState } from "react";
 import { WorkflowSidebar } from "./sidebar";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Save } from "lucide-react";
 import { useRouter } from "@tanstack/react-router";
 
 export default function WorkflowEditor({ workflowID }: { workflowID: string }) {
@@ -35,16 +35,21 @@ export default function WorkflowEditor({ workflowID }: { workflowID: string }) {
     <section className="flex h-screen w-full">
       <WorkflowSidebar workflow={workflow!} isLoading={isLoading} />
       <div className="h-screen w-full">
-        <Button
-          onClick={function () {
-            router.navigate({
-              href: `/`,
-            });
-          }}
-          className="fixed top-4 right-4 z-50"
-        >
-          <ArrowLeft /> Return to Workflows
-        </Button>
+        <div className="fixed flex flex-row gap-4 top-4 right-4 z-50 ">
+          <Button>
+            <Save />
+            Save
+          </Button>
+          <Button
+            onClick={function () {
+              router.navigate({
+                href: `/`,
+              });
+            }}
+          >
+            <ArrowLeft /> Return to Workflows
+          </Button>
+        </div>
         <ReactFlow proOptions={{ hideAttribution: true }}>
           <Background variant={BackgroundVariant.Cross} />
           <Controls />
